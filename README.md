@@ -11,6 +11,8 @@
 | `api/login.js` | ตรวจรหัสผ่าน → cookie 30 วัน |
 | `api/creatives.js` | ดึง line item / LICA / creative ที่ Active วันนี้จาก GAM (แคช 1 ชม.) |
 | `api/sign.js` | ลงลายเซ็น token สำหรับ `?dn_mock=` (อายุ 24 ชม.) |
+| `api/lineitems.js` | ค้นหา line item ทุกสถานะ (รวมที่จบแล้ว) สำหรับแท็บรีพอร์ต |
+| `api/report.js` | รันรีพอร์ตราย line item ผ่าน ReportService (รายวัน: Impressions, Clicks, CTR, Viewable, % Viewable) |
 | `api/h5.js` | เสิร์ฟไฟล์ใน bundle HTML5 (`/h5/<id>/<sig>/...`) |
 | `config/slots.json` | ad unit ID → div (3 ตัว) |
 | `config/pages.json` | หน้าปลายทาง |
@@ -21,7 +23,7 @@
 ### 1. GAM
 1. Google Cloud → สร้าง Service Account → ดาวน์โหลด key JSON
 2. GAM → Admin → Global settings → เปิด **API access** · จด **Network code**
-3. GAM → Admin → Access & authorization → Users → **Add a service account user** → ใส่อีเมล Service Account · role ที่อ่าน Orders/Line items/Creatives ได้ (อ่านอย่างเดียว)
+3. GAM → Admin → Access & authorization → Users → **Add a service account user** → ใส่อีเมล Service Account · role อ่านอย่างเดียว: View all orders and line items, View creatives, View ad units…, View companies and contacts และ **Reporting → Create and view reports** (สำหรับแท็บรีพอร์ต)
 
 ### 2. Vercel
 1. Add New → Project → Import `choompondn/dn-ad-preview` · Framework: **Other** · ไม่ต้องตั้ง build

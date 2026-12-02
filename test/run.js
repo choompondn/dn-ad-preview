@@ -123,4 +123,51 @@ t('zip reader: deflate + stored, entry html', () => {
   assert.strictEqual(z.get('banner/a.js').toString(), 'x=1');
 });
 
-console.log(`\n${n} tests passed`);
+t('report: SOAP query order + CSV_DUMP parse + totals', () => {
+  const { reportJobXml, rowsFromCsv, summarize } = require('../lib/report');
+  const x = reportJobXml({ ids: ['1', '2'], start: '2026-11-01', end: '2026-11-30' });
+  const order = ['<dimensions>', '<columns>', '<startDate>', '<endDate>', '<dateRangeType>', '<statement>', '<timeZoneType>'].map((k) => x.indexOf(k));
+  assert.deepStrictEqual(order, [...order].sort((a, b) => a - b));
+  assert.match(x, /<startDate><year>2026<\/year><month>11<\/month><day>1<\/day><\/startDate>/);
+  const csv = 'Dimension.DATE,Dimension.LINE_ITEM_ID,Dimension.LINE_ITEM_NAME,Column.AD_SERVER_IMPRESSIONS,Column.AD_SERVER_CLICKS,Column.AD_SERVER_ACTIVE_VIEW_VIEWABLE_IMPRESSIONS,Column.AD_SERVER_ACTIVE_VIEW_MEASURABLE_IMPRESSIONS\n'
+    + '2026-11-02,1,"แคมเปญ ""A""",1000,5,600,900\n2026-11-01,1,"แคมเปญ ""A""",3000,10,1800,2700\n2026-11-01,2,B,50,0,0,0\n';
+  const g = summarize(rowsFromCsv(csv));
+  const a = g.find((x) => x.lineItemId === '1');
+  assert.strictEqual(a.lineItemName, 'แคมเปญ "A"');
+  assert.deepStrictEqual(a.days.map((d) => d.date), ['2026-11-01', '2026-11-02']);
+  assert.strictEqual(a.total.impressions, 4000);
+  assert.strictEqual(a.total.ctr, 15 / 4000);
+  assert.strictEqual(a.total.viewableRate, 2400 / 3600);
+  assert.strictEqual(g.find((x) => x.lineItemId === '2').total.viewableRate, 0);
+});
+
+(async () => {
+  // end-to-end runReport with a stubbed network (OAuth → runReportJob → status → download gz)
+  const { generateKeyPairSync } = require('crypto');
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  process.env.GAM_KEY = JSON.stringify({ client_email: 'sa@x.iam.gserviceaccount.com', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
+  process.env.GAM_NETWORK = '123';
+  const calls = []; let polls = 0;
+  const env = (m, inner) => `<?xml version="1.0"?><soap:Envelope xmlns:soap="s"><soap:Body><${m}Response xmlns="ns">${inner}</${m}Response></soap:Body></soap:Envelope>`;
+  global.fetch = async (url, opts = {}) => {
+    const body = String(opts.body || '');
+    const m = (body.match(/<soapenv:Body><(\w+)>/) || [])[1];
+    calls.push(m || url);
+    const text = (t) => ({ ok: true, status: 200, text: async () => t });
+    if (url.includes('oauth2')) return { ok: true, json: async () => ({ access_token: 'tok', expires_in: 3600 }) };
+    if (m === 'runReportJob') { assert.match(body, /LINE_ITEM_ID IN \(9\)/); return text(env(m, '<rval><id>77</id></rval>')); }
+    if (m === 'getReportJobStatus') return text(env(m, `<rval>${++polls < 2 ? 'IN_PROGRESS' : 'COMPLETED'}</rval>`));
+    if (m === 'getReportDownloadUrlWithOptions') return text(env(m, '<rval>https://dl/report.csv.gz</rval>'));
+    if (url === 'https://dl/report.csv.gz') {
+      const gz = zlib.gzipSync('Dimension.DATE,Dimension.LINE_ITEM_ID,Dimension.LINE_ITEM_NAME,Column.AD_SERVER_IMPRESSIONS,Column.AD_SERVER_CLICKS,Column.AD_SERVER_ACTIVE_VIEW_VIEWABLE_IMPRESSIONS,Column.AD_SERVER_ACTIVE_VIEW_MEASURABLE_IMPRESSIONS\n2026-11-01,9,X,100,1,50,80\n');
+      return { ok: true, arrayBuffer: async () => gz.buffer.slice(gz.byteOffset, gz.byteOffset + gz.length) };
+    }
+    throw new Error('unexpected ' + url);
+  };
+  const { runReport } = require('../lib/report');
+  const out = await runReport({ ids: ['9'], start: '2026-11-01', end: '2026-11-01' });
+  assert.strictEqual(out[0].total.impressions, 100);
+  assert.deepStrictEqual(calls.filter((c) => !String(c).startsWith('http')), ['runReportJob', 'getReportJobStatus', 'getReportJobStatus', 'getReportDownloadUrlWithOptions']);
+  n++; console.log('ok - runReport end-to-end with stubbed GAM');
+  console.log(`\n${n} tests passed`);
+})().catch((e) => { console.error(e); process.exit(1); });

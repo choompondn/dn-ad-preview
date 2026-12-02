@@ -24,6 +24,7 @@
     --shadow:0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35); --dev-d:#60a5fa; --dev-m:#a78bfa;
   }
   * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
   html { color-scheme: light dark; }
   body { margin:0; font:15px/1.55 "Sarabun","Noto Sans Thai","IBM Plex Sans Thai",system-ui,sans-serif; background:var(--bg); color:var(--ink); transition:background .2s,color .2s; }
   header { display:flex; align-items:center; gap:14px; padding:12px 24px; position:sticky; top:0; z-index:5;
@@ -77,6 +78,27 @@
   .switch input:checked + span { background:var(--acc); } .switch input:checked + span::after { transform:translateX(14px); }
   .tag.up { background:color-mix(in srgb, #f59e0b 18%, transparent); color:#b45309; }
   [data-theme=dark] .tag.up { color:#fbbf24; }
+  .tabs { display:inline-flex; gap:2px; padding:3px; background:var(--surface-2); border-radius:12px; margin-left:8px; }
+  .tabs button { border:0; background:transparent; border-radius:9px; padding:5px 14px; color:var(--mute); }
+  .tabs button.on { background:var(--surface); color:var(--ink); box-shadow:var(--shadow); font-weight:600; }
+  input[type=date] { font:inherit; font-size:13.5px; color:var(--ink); background:var(--surface); padding:6px 8px; border:1px solid var(--line); border-radius:8px; }
+  .rlist { margin-top:10px; display:flex; flex-direction:column; gap:6px; max-height:520px; overflow:auto; }
+  .rli { display:flex; gap:12px; align-items:center; padding:10px 12px; border:1px solid var(--line); border-radius:10px; cursor:pointer; }
+  .rli:hover { background:var(--surface-2); } .rli.sel { border-color:var(--acc); background:var(--acc-soft); }
+  .rli .grow { min-width:0; } .rli b { font-weight:600; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin:12px 0; }
+  .kpi { background:var(--surface-2); border-radius:12px; padding:12px 14px; }
+  .kpi .v { font-size:22px; font-weight:700; letter-spacing:-.02em; font-variant-numeric:tabular-nums; }
+  .kpi .k { font-size:12px; color:var(--mute); }
+  table.t { width:100%; border-collapse:collapse; font-size:13.5px; font-variant-numeric:tabular-nums; }
+  table.t th, table.t td { padding:7px 10px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap; }
+  table.t th:first-child, table.t td:first-child { text-align:left; }
+  table.t th { color:var(--mute); font-weight:600; font-size:12px; position:sticky; top:0; background:var(--surface); }
+  table.t tfoot td { font-weight:700; border-top:2px solid var(--line); }
+  .tscroll { max-height:460px; overflow:auto; border:1px solid var(--line); border-radius:10px; }
+  .repcard { margin-top:16px; }
+  .tag.st-COMPLETED { background:color-mix(in srgb, var(--ok) 16%, transparent); color:var(--ok); }
+  .tag.st-DELIVERING { background:color-mix(in srgb, var(--dev-d) 14%, transparent); color:var(--dev-d); }
   .tag.warn { background:var(--warn-bg); color:var(--warn-ink); }
   .tag.d { background:color-mix(in srgb, var(--dev-d) 14%, transparent); color:var(--dev-d); }
   .tag.m { background:color-mix(in srgb, var(--dev-m) 14%, transparent); color:var(--dev-m); }
@@ -110,10 +132,12 @@
 </div>
 
 <div id="app" hidden>
-  <header><div class="brand"><span class="logo">DN</span>Ad Preview</div><span id="meta"></span><span class="sp"></span>
+  <header><div class="brand"><span class="logo">DN</span>Ad Preview</div>
+    <nav class="tabs" id="tabs"><button data-tab="preview" class="on">Preview</button><button data-tab="report">รีพอร์ต</button></nav>
+    <span id="meta"></span><span class="sp"></span>
     <button id="refresh">↻ รีเฟรชจาก GAM</button>
     <button id="theme" class="icon" title="สลับโหมดสว่าง/มืด" aria-label="สลับโหมดสว่าง/มืด"></button></header>
-  <main>
+  <main id="tab-preview">
     <section>
       <div class="search"><div class="row" style="margin:0"><input type="search" id="q" class="grow" placeholder="ค้นหาลูกค้า / line item / creative" style="width:auto">
         <label class="switch"><input type="checkbox" id="upc"><span></span>รวมแคมเปญที่ยังไม่เริ่ม (30 วัน)</label></div></div>
@@ -131,6 +155,35 @@
       <div class="row" style="margin-top:16px"><button class="pri grow" id="make">สร้างลิงก์</button><button id="openAll" disabled>เปิดทั้งหมด</button></div>
       <div class="err" id="aerr"></div>
       <div class="links" id="links"></div>
+    </div></aside>
+  </main>
+
+  <main id="tab-report" class="rep" hidden>
+    <section>
+      <div class="panel">
+        <div class="step"><span class="num">1</span>ค้นหา line item</div>
+        <div class="row">
+          <input type="search" id="rq" class="grow" placeholder="ชื่อลูกค้า / order / line item" style="width:auto;min-width:220px">
+          <select id="rrange">
+            <option value="this">จบในเดือนนี้</option><option value="last" selected>จบในเดือนที่แล้ว</option>
+            <option value="3m">3 เดือนล่าสุด</option><option value="custom">กำหนดเอง</option>
+          </select>
+          <span id="rcustom" hidden><input type="date" id="rfrom"> – <input type="date" id="rto"></span>
+          <button class="pri" id="rsearch">ค้นหา</button>
+        </div>
+        <div class="err" id="rerr"></div>
+        <div id="rlist" class="rlist"><div class="empty">ค้นหาแคมเปญที่ต้องการดึงรีพอร์ต</div></div>
+      </div>
+      <div id="rout"></div>
+    </section>
+    <aside><div class="panel">
+      <div class="step"><span class="num">2</span>Line item ที่เลือก<span class="count" id="rnsel">0</span></div>
+      <div id="rsel" class="mute">ยังไม่ได้เลือก</div>
+      <div class="step"><span class="num">3</span>ช่วงวันที่</div>
+      <div class="row"><input type="date" id="rstart"> – <input type="date" id="rend"></div>
+      <div class="mute">ค่าเริ่มต้น: วันเริ่ม–วันจบของแคมเปญ (ไม่เกินเมื่อวาน)</div>
+      <div class="row" style="margin-top:16px"><button class="pri grow" id="rrun" disabled>ดึงรีพอร์ต</button><button id="rcsv" disabled>⬇ CSV</button></div>
+      <div class="err" id="rerr2"></div>
     </div></aside>
   </main>
 </div>
@@ -307,6 +360,124 @@ $('#openAll').onclick = () => {
   let blocked = 0;
   links.forEach((l, i) => { if (!openLink(l, i)) blocked++; });
   if (blocked) $('#aerr').textContent = `เบราว์เซอร์บล็อก ${blocked} หน้า — กดอนุญาต pop-up ของเว็บนี้ แล้วกดอีกครั้ง`;
+};
+
+/* ---------- Tabs ---------- */
+document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => {
+  document.querySelectorAll('#tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('#tab-preview').hidden = b.dataset.tab !== 'preview';
+  $('#tab-report').hidden = b.dataset.tab !== 'report';
+  $('#refresh').hidden = b.dataset.tab !== 'preview';
+}));
+
+/* ---------- Report ---------- */
+const fmt = (n) => Math.round(n).toLocaleString('en-US');
+const pct = (x, d = 2) => (x * 100).toFixed(d) + '%';
+const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return iso(d); };
+const rsel = new Map(); // id → line item
+let RLIST = [], RDATA = null;
+
+function rangeFor(v) {
+  const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+  if (v === 'this') return [iso(new Date(y, m, 1)), iso(new Date(y, m + 1, 0))];
+  if (v === 'last') return [iso(new Date(y, m - 1, 1)), iso(new Date(y, m, 0))];
+  if (v === '3m') return [iso(new Date(y, m - 2, 1)), iso(new Date(y, m + 1, 0))];
+  return [$('#rfrom').value, $('#rto').value];
+}
+$('#rrange').onchange = () => { $('#rcustom').hidden = $('#rrange').value !== 'custom'; };
+$('#rq').onkeydown = (e) => { if (e.key === 'Enter') $('#rsearch').click(); };
+
+$('#rsearch').onclick = async () => {
+  const [from, to] = rangeFor($('#rrange').value);
+  $('#rerr').textContent = '';
+  $('#rlist').innerHTML = '<div class="empty">กำลังค้นหา…</div>';
+  try {
+    const j = await api(`/api/lineitems?q=${encodeURIComponent($('#rq').value)}&from=${from || ''}&to=${to || ''}`);
+    RLIST = j.items; renderRList();
+  } catch (e) { $('#rlist').innerHTML = ''; if (e.message !== 'unauthorized') $('#rerr').textContent = 'ค้นหาไม่สำเร็จ: ' + e.message; }
+};
+
+const STATUS_TH = { DELIVERING: 'กำลังวิ่ง', READY: 'พร้อมวิ่ง', COMPLETED: 'จบแล้ว', PAUSED: 'หยุดชั่วคราว', PAUSED_INVENTORY_RELEASED: 'หยุดชั่วคราว' };
+function renderRList() {
+  if (!RLIST.length) { $('#rlist').innerHTML = '<div class="empty">ไม่พบ line item</div>'; return; }
+  $('#rlist').innerHTML = RLIST.map((li) => `<div class="rli ${rsel.has(li.id) ? 'sel' : ''}" data-id="${esc(li.id)}">
+      <input type="checkbox" ${rsel.has(li.id) ? 'checked' : ''} tabindex="-1">
+      <div class="grow"><b title="${esc(li.name)}">${esc(li.name)}</b>
+        <div class="mute">${esc(li.advertiser)} · ${esc(li.orderName)} · ${esc(li.start || '')} → ${esc(li.end || 'ไม่สิ้นสุด')}${li.goalUnits ? ' · เป้า ' + fmt(li.goalUnits) : ''}</div></div>
+      <span class="tag st-${esc(li.status)}">${esc(STATUS_TH[li.status] || li.status)}</span></div>`).join('');
+}
+$('#rlist').addEventListener('click', (e) => {
+  const row = e.target.closest('.rli'); if (!row) return;
+  const li = RLIST.find((x) => x.id === row.dataset.id);
+  if (rsel.has(li.id)) rsel.delete(li.id); else rsel.set(li.id, li);
+  row.classList.toggle('sel', rsel.has(li.id)); row.querySelector('input').checked = rsel.has(li.id);
+  renderRSel();
+});
+function renderRSel() {
+  $('#rnsel').textContent = rsel.size; $('#rnsel').classList.toggle('on', rsel.size > 0);
+  $('#rrun').disabled = !rsel.size;
+  $('#rsel').innerHTML = rsel.size ? [...rsel.values()].map((l) => `<div>• ${esc(l.name)}</div>`).join('') : 'ยังไม่ได้เลือก';
+  // ค่าเริ่มต้นช่วงวันที่: วันเริ่มแรกสุด → วันจบหลังสุด (ไม่เกินเมื่อวาน)
+  const ls = [...rsel.values()]; if (!ls.length) return;
+  const y = yesterday();
+  const start = ls.map((l) => l.start).filter(Boolean).sort()[0] || y;
+  let end = ls.map((l) => l.end || y).sort().pop();
+  if (end > y) end = y;
+  $('#rstart').value = start; $('#rend').value = end < start ? start : end;
+}
+
+$('#rrun').onclick = async () => {
+  $('#rerr2').textContent = ''; $('#rcsv').disabled = true;
+  $('#rout').innerHTML = '<div class="panel repcard"><div class="empty">กำลังรันรีพอร์ตใน GAM… (อาจใช้เวลาถึง 1 นาที)</div></div>';
+  $('#rrun').disabled = true;
+  try {
+    RDATA = await api('/api/report', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids: [...rsel.keys()], start: $('#rstart').value, end: $('#rend').value }) });
+    renderReport(); $('#rcsv').disabled = false;
+  } catch (e) { $('#rout').innerHTML = ''; if (e.message !== 'unauthorized') $('#rerr2').textContent = 'ดึงรีพอร์ตไม่สำเร็จ: ' + e.message; }
+  $('#rrun').disabled = !rsel.size;
+};
+
+function renderReport() {
+  const byId = new Map(RDATA.lineItems.map((g) => [g.lineItemId, g]));
+  $('#rout').innerHTML = [...rsel.values()].map((li) => {
+    const g = byId.get(li.id);
+    if (!g) return `<div class="panel repcard"><b>${esc(li.name)}</b><div class="empty">ไม่มีข้อมูลในช่วง ${esc(RDATA.start)} – ${esc(RDATA.end)}</div></div>`;
+    const t = g.total;
+    const goal = li.goalUnits && li.goalType === 'IMPRESSIONS' ? `<div class="kpi"><div class="v">${pct(t.impressions / li.goalUnits, 1)}</div><div class="k">ส่งได้เทียบเป้า ${fmt(li.goalUnits)}</div></div>` : '';
+    return `<div class="panel repcard">
+      <div class="row" style="margin:0"><b class="grow">${esc(li.name)}</b><span class="mute">${esc(li.advertiser)} · ${esc(RDATA.start)} – ${esc(RDATA.end)}</span></div>
+      <div class="kpis">
+        <div class="kpi"><div class="v">${fmt(t.impressions)}</div><div class="k">Impressions</div></div>
+        <div class="kpi"><div class="v">${fmt(t.clicks)}</div><div class="k">Clicks</div></div>
+        <div class="kpi"><div class="v">${pct(t.ctr)}</div><div class="k">CTR</div></div>
+        <div class="kpi"><div class="v">${fmt(t.viewable)}</div><div class="k">Viewable impressions</div></div>
+        <div class="kpi"><div class="v">${pct(t.viewableRate, 1)}</div><div class="k">% Viewable</div></div>${goal}
+      </div>
+      <div class="tscroll"><table class="t"><thead><tr><th>วันที่</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Viewable</th><th>% Viewable</th></tr></thead>
+      <tbody>${g.days.map((d) => `<tr><td>${esc(d.date)}</td><td>${fmt(d.impressions)}</td><td>${fmt(d.clicks)}</td><td>${pct(d.ctr)}</td><td>${fmt(d.viewable)}</td><td>${pct(d.viewableRate, 1)}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td>รวม</td><td>${fmt(t.impressions)}</td><td>${fmt(t.clicks)}</td><td>${pct(t.ctr)}</td><td>${fmt(t.viewable)}</td><td>${pct(t.viewableRate, 1)}</td></tr></tfoot></table></div>
+    </div>`;
+  }).join('');
+}
+
+$('#rcsv').onclick = () => {
+  if (!RDATA) return;
+  const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+  const lines = [['Advertiser', 'Order', 'Line item', 'Line item ID', 'Date', 'Impressions', 'Clicks', 'CTR', 'Viewable impressions', '% Viewable'].map(q).join(',')];
+  for (const g of RDATA.lineItems) {
+    const li = rsel.get(g.lineItemId) || { name: g.lineItemName, advertiser: '', orderName: '' };
+    const row = (d, label) => [li.advertiser, li.orderName, li.name || g.lineItemName, g.lineItemId, label, d.impressions, d.clicks,
+      (d.ctr * 100).toFixed(2) + '%', d.viewable, (d.viewableRate * 100).toFixed(1) + '%'].map(q).join(',');
+    g.days.forEach((d) => lines.push(row(d, d.date)));
+    lines.push(row(g.total, 'รวม'));
+  }
+  const blob = new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `dn-report_${RDATA.start}_${RDATA.end}.csv`;
+  a.click(); URL.revokeObjectURL(a.href);
 };
 
 load();

@@ -1,9 +1,28 @@
 {
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/h5/:id/:sig/:path*", "destination": "/api/h5?id=:id&sig=:sig&path=:path*" }
+    {
+      "source": "/h5/:id/:sig/:path*",
+      "destination": "/api/h5?id=:id&sig=:sig&path=:path*"
+    }
   ],
   "headers": [
-    { "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }] }
-  ]
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
+    }
+  ],
+  "functions": {
+    "api/report.js": {
+      "maxDuration": 60
+    },
+    "api/lineitems.js": {
+      "maxDuration": 30
+    }
+  }
 }
