@@ -99,6 +99,14 @@
   .repcard { margin-top:16px; }
   .tag.st-COMPLETED { background:color-mix(in srgb, var(--ok) 16%, transparent); color:var(--ok); }
   .tag.st-DELIVERING { background:color-mix(in srgb, var(--dev-d) 14%, transparent); color:var(--dev-d); }
+  .chip { cursor:pointer; user-select:none; }
+  .chip input { display:none; }
+  .chip span { display:inline-flex; align-items:center; gap:6px; padding:5px 12px; border:1px solid var(--line); border-radius:99px; font-size:13.5px; color:var(--mute); transition:all .15s; }
+  .chip span::before { content:""; width:14px; height:14px; border-radius:4px; border:1.5px solid var(--line); box-sizing:border-box; }
+  .chip input:checked + span { border-color:var(--acc); color:var(--ink); background:var(--acc-soft); }
+  .chip input:checked + span::before { content:"✓"; background:var(--acc); border-color:var(--acc); color:var(--acc-ink); font-size:10px; font-weight:800; display:grid; place-items:center; }
+  .rgroup { font-size:12.5px; font-weight:700; color:var(--mute); margin:12px 2px 2px; text-transform:none; }
+  .tag.st-PAUSED, .tag.st-PAUSED_INVENTORY_RELEASED { background:var(--warn-bg); color:var(--warn-ink); }
   .tag.warn { background:var(--warn-bg); color:var(--warn-ink); }
   .tag.d { background:color-mix(in srgb, var(--dev-d) 14%, transparent); color:var(--dev-d); }
   .tag.m { background:color-mix(in srgb, var(--dev-m) 14%, transparent); color:var(--dev-m); }
@@ -170,6 +178,12 @@
           </select>
           <span id="rcustom" hidden><input type="date" id="rfrom"> – <input type="date" id="rto"></span>
           <button class="pri" id="rsearch">ค้นหา</button>
+        </div>
+        <div class="row chips" id="rstatus">
+          <span class="mute">สถานะ:</span>
+          <label class="chip"><input type="checkbox" value="completed" checked><span>จบแล้ว</span></label>
+          <label class="chip"><input type="checkbox" value="running"><span>กำลังวิ่ง</span></label>
+          <label class="chip"><input type="checkbox" value="paused"><span>หยุดชั่วคราว</span></label>
         </div>
         <div class="err" id="rerr"></div>
         <div id="rlist" class="rlist"><div class="empty">ค้นหาแคมเปญที่ต้องการดึงรีพอร์ต</div></div>
@@ -386,6 +400,8 @@ function rangeFor(v) {
   return [$('#rfrom').value, $('#rto').value];
 }
 $('#rrange').onchange = () => { $('#rcustom').hidden = $('#rrange').value !== 'custom'; };
+// เปลี่ยนสถานะแล้วค้นหาใหม่ทันที ถ้าเคยค้นหาไปแล้ว
+$('#rstatus').addEventListener('change', () => { if (RLIST.length || $('#rlist .empty') && $('#rlist .empty').textContent !== 'ค้นหาแคมเปญที่ต้องการดึงรีพอร์ต') $('#rsearch').click(); });
 $('#rq').onkeydown = (e) => { if (e.key === 'Enter') $('#rsearch').click(); };
 
 $('#rsearch').onclick = async () => {
@@ -393,7 +409,9 @@ $('#rsearch').onclick = async () => {
   $('#rerr').textContent = '';
   $('#rlist').innerHTML = '<div class="empty">กำลังค้นหา…</div>';
   try {
-    const j = await api(`/api/lineitems?q=${encodeURIComponent($('#rq').value)}&from=${from || ''}&to=${to || ''}`);
+    const st = [...document.querySelectorAll('#rstatus input:checked')].map((c) => c.value);
+    if (!st.length) { $('#rlist').innerHTML = '<div class="empty">เลือกสถานะอย่างน้อย 1 อย่าง</div>'; return; }
+    const j = await api(`/api/lineitems?q=${encodeURIComponent($('#rq').value)}&from=${from || ''}&to=${to || ''}&status=${st.join(',')}`);
     RLIST = j.items; renderRList();
   } catch (e) { $('#rlist').innerHTML = ''; if (e.message !== 'unauthorized') $('#rerr').textContent = 'ค้นหาไม่สำเร็จ: ' + e.message; }
 };
@@ -401,7 +419,9 @@ $('#rsearch').onclick = async () => {
 const STATUS_TH = { DELIVERING: 'กำลังวิ่ง', READY: 'พร้อมวิ่ง', COMPLETED: 'จบแล้ว', PAUSED: 'หยุดชั่วคราว', PAUSED_INVENTORY_RELEASED: 'หยุดชั่วคราว' };
 function renderRList() {
   if (!RLIST.length) { $('#rlist').innerHTML = '<div class="empty">ไม่พบ line item</div>'; return; }
-  $('#rlist').innerHTML = RLIST.map((li) => `<div class="rli ${rsel.has(li.id) ? 'sel' : ''}" data-id="${esc(li.id)}">
+  const GROUP_TH = { completed: 'จบแล้ว', running: 'กำลังวิ่ง', paused: 'หยุดชั่วคราว' };
+  let last = null;
+  $('#rlist').innerHTML = RLIST.map((li) => (li.group !== last ? `<div class="rgroup">${GROUP_TH[(last = li.group)] || ''} · ${RLIST.filter((x) => x.group === li.group).length}</div>` : '') + `<div class="rli ${rsel.has(li.id) ? 'sel' : ''}" data-id="${esc(li.id)}">
       <input type="checkbox" ${rsel.has(li.id) ? 'checked' : ''} tabindex="-1">
       <div class="grow"><b title="${esc(li.name)}">${esc(li.name)}</b>
         <div class="mute">${esc(li.advertiser)} · ${esc(li.orderName)} · ${esc(li.start || '')} → ${esc(li.end || 'ไม่สิ้นสุด')}${li.goalUnits ? ' · เป้า ' + fmt(li.goalUnits) : ''}</div></div>

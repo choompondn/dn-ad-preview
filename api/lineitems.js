@@ -6,8 +6,19 @@ const pql = (s) => String(s).replace(/['\\%_]/g, '').trim().slice(0, 80);
 const ymd = (dt) => (dt && dt.date ? `${dt.date.year}-${String(dt.date.month).padStart(2, '0')}-${String(dt.date.day).padStart(2, '0')}` : null);
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 
-async function search({ q, from, to }) {
-  const cond = ["status IN ('DELIVERING','READY','COMPLETED','PAUSED','PAUSED_INVENTORY_RELEASED')"];
+// กลุ่มสถานะในตัวกรอง → สถานะใน GAM (เรียงตามลำดับที่แสดง)
+const GROUPS = {
+  completed: ['COMPLETED'],
+  running: ['DELIVERING', 'READY'],
+  paused: ['PAUSED', 'PAUSED_INVENTORY_RELEASED'],
+};
+const GROUP_ORDER = Object.keys(GROUPS);
+const groupOf = (status) => GROUP_ORDER.find((g) => GROUPS[g].includes(status)) || 'running';
+
+async function search({ q, from, to, groups }) {
+  const want = (groups || []).filter((g) => GROUPS[g]);
+  const statuses = (want.length ? want : ['completed']).flatMap((g) => GROUPS[g]);
+  const cond = [`status IN (${statuses.map((x) => `'${x}'`).join(',')})`];
   if (isDate(from)) cond.push(`endDateTime >= '${from}T00:00:00'`);
   if (isDate(to)) cond.push(`startDateTime <= '${to}T23:59:59'`);
   const base = 'WHERE ' + cond.join(' AND ');
@@ -50,6 +61,7 @@ async function search({ q, from, to }) {
       id: String(li.id),
       name: li.name,
       status: li.status,
+      group: groupOf(li.status),
       start: ymd(li.startDateTime),
       end: String(li.unlimitedEndDateTime) === 'true' ? null : ymd(li.endDateTime),
       orderName: o.name || '',
@@ -57,18 +69,22 @@ async function search({ q, from, to }) {
       goalType: goal.unitType || '',
       goalUnits: +goal.units > 0 ? +goal.units : null,
     };
-  }).sort((a, b) => (b.end || '9999').localeCompare(a.end || '9999'));
+  }).sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group)
+    || (b.end || '9999').localeCompare(a.end || '9999'));
 }
 
-module.exports = async (req, res) => {
+module.exports = async function handler(req, res) {
   if (!requireAuth(req, res)) return;
   res.setHeader('Content-Type', 'application/json');
   res.setHeader('Cache-Control', 'private, no-store');
   try {
-    const { q = '', from = '', to = '' } = req.query || {};
-    res.end(JSON.stringify({ items: await search({ q, from, to }) }));
+    const { q = '', from = '', to = '', status = 'completed' } = req.query || {};
+    res.end(JSON.stringify({ items: await search({ q, from, to, groups: String(status).split(',') }) }));
   } catch (e) {
     res.statusCode = 502;
     res.end(JSON.stringify({ error: String(e.message || e) }));
   }
 };
+
+module.exports.search = search;
+module.exports.groupOf = groupOf;

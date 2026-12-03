@@ -169,5 +169,31 @@ t('report: SOAP query order + CSV_DUMP parse + totals', () => {
   assert.strictEqual(out[0].total.impressions, 100);
   assert.deepStrictEqual(calls.filter((c) => !String(c).startsWith('http')), ['runReportJob', 'getReportJobStatus', 'getReportJobStatus', 'getReportDownloadUrlWithOptions']);
   n++; console.log('ok - runReport end-to-end with stubbed GAM');
+  // lineitems: status filter → PQL, and group ordering จบแล้ว → กำลังวิ่ง → หยุดชั่วคราว
+  {
+    const gam = require('../lib/gam');
+    const seen = [];
+    const d = (day) => ({ date: { year: 2026, month: 11, day } });
+    gam.query = async (svc, m, where) => {
+      seen.push(where);
+      if (svc === 'LineItemService') return [
+        { id: '1', orderId: '5', name: 'P', status: 'PAUSED', startDateTime: d(1), endDateTime: d(30) },
+        { id: '2', orderId: '5', name: 'R', status: 'DELIVERING', startDateTime: d(1), endDateTime: d(30) },
+        { id: '3', orderId: '5', name: 'C1', status: 'COMPLETED', startDateTime: d(1), endDateTime: d(10) },
+        { id: '4', orderId: '5', name: 'C2', status: 'COMPLETED', startDateTime: d(1), endDateTime: d(20) },
+      ];
+      return [];
+    };
+    gam.byIds = async () => [];
+    delete require.cache[require.resolve('../api/lineitems')];
+    const { search } = require('../api/lineitems');
+    const out = await search({ q: '', groups: ['paused', 'running', 'completed'] });
+    assert.deepStrictEqual(out.map((x) => x.name), ['C2', 'C1', 'R', 'P']);
+    seen.length = 0; await search({ q: '' });
+    assert.match(seen[0], /status IN \('COMPLETED'\)/);
+    seen.length = 0; await search({ q: '', groups: ['running', 'bogus'] });
+    assert.match(seen[0], /status IN \('DELIVERING','READY'\)/);
+    n++; console.log('ok - lineitems status filter + group order');
+  }
   console.log(`\n${n} tests passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
