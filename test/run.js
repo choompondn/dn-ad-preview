@@ -197,5 +197,24 @@ t('report: SOAP query order + CSV_DUMP parse + totals', () => {
     assert.match(seen[0], /status IN \('READY'\)/);
     n++; console.log('ok - lineitems status filter + group order');
   }
+  // creativesForLineItems: groups creatives by line item, html5 signed url, inactive flag
+  {
+    const gam = require('../lib/gam');
+    gam.query = async (svc, m, where) => {
+      assert.match(where, /lineItemId IN \(1,2\) AND status != 'DELETED'/);
+      return [{ lineItemId: '1', creativeId: '10', status: 'ACTIVE' }, { lineItemId: '1', creativeId: '11', status: 'INACTIVE' }, { lineItemId: '2', creativeId: '10', status: 'ACTIVE' }];
+    };
+    gam.byIds = async () => [
+      { id: '10', name: 'Img', _type: 'ImageCreative', size: { width: '970', height: '250' }, primaryImageAsset: { assetUrl: 'https://i/10.jpg' } },
+      { id: '11', name: 'H5', _type: 'Html5Creative', size: { width: '300', height: '250' } },
+    ];
+    delete require.cache[require.resolve('../lib/creatives')];
+    const { creativesForLineItems } = require('../lib/creatives');
+    const out = await creativesForLineItems(['1', '2'], { h5Secret: 'k' });
+    assert.deepStrictEqual(out['1'].map((c) => [c.id, c.type, c.active]), [['10', 'img', true], ['11', 'html5', false]]);
+    assert.match(out['1'][1].url, /^\/h5\/11\/[\w-]{22}\/$/);
+    assert.strictEqual(out['2'][0].url, 'https://i/10.jpg');
+    n++; console.log('ok - creativesForLineItems');
+  }
   console.log(`\n${n} tests passed`);
 })().catch((e) => { console.error(e); process.exit(1); });

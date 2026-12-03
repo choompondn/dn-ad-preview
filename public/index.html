@@ -108,6 +108,16 @@
   .rgroup { font-size:12.5px; font-weight:700; color:var(--mute); margin:12px 2px 2px; text-transform:none; }
   .tag.st-READY { background:color-mix(in srgb, #f59e0b 18%, transparent); color:#b45309; }
   .tag.st-PAUSED, .tag.st-PAUSED_INVENTORY_RELEASED { background:var(--warn-bg); color:var(--warn-ink); }
+  .crstrip { display:flex; gap:10px; overflow-x:auto; padding:4px 0 10px; }
+  .crmini { flex:0 0 auto; width:170px; border:1px solid var(--line); border-radius:10px; padding:8px; cursor:zoom-in; background:var(--surface); }
+  .crmini:hover { border-color:var(--acc); }
+  .crmini .thumb { height:90px; } .crmini .thumb img { max-height:90px; }
+  .crmini .cname { font-size:12px; margin-top:6px; }
+  .crmini.inactive { opacity:.55; }
+  .lb { position:fixed; inset:0; z-index:50; background:rgba(0,0,0,.72); display:grid; place-items:center; padding:24px; cursor:zoom-out; }
+  .lb figure { margin:0; background:var(--surface); border-radius:14px; padding:14px; max-width:min(1100px,95vw); max-height:92vh; overflow:auto; cursor:default; box-shadow:0 20px 60px rgba(0,0,0,.4); }
+  .lb img, .lb iframe { display:block; max-width:100%; margin:0 auto; border:0; background:#fff; }
+  .lb figcaption { margin-top:10px; font-size:13px; color:var(--mute); display:flex; gap:10px; justify-content:space-between; }
   .tag.warn { background:var(--warn-bg); color:var(--warn-ink); }
   .tag.d { background:color-mix(in srgb, var(--dev-d) 14%, transparent); color:var(--dev-d); }
   .tag.m { background:color-mix(in srgb, var(--dev-m) 14%, transparent); color:var(--dev-m); }
@@ -384,7 +394,9 @@ document.querySelectorAll('#tabs button').forEach((b) => (b.onclick = () => {
   $('#tab-preview').hidden = b.dataset.tab !== 'preview';
   $('#tab-report').hidden = b.dataset.tab !== 'report';
   $('#refresh').hidden = b.dataset.tab !== 'preview';
+  if (b.dataset.tab === 'report' && !REPORT_OPENED) { REPORT_OPENED = true; $('#rsearch').click(); } // ค้นหา "จบในเดือนที่แล้ว" ทันที
 }));
+let REPORT_OPENED = false;
 
 /* ---------- Report ---------- */
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -470,6 +482,7 @@ function renderReport() {
     const goal = li.goalUnits && li.goalType === 'IMPRESSIONS' ? `<div class="kpi"><div class="v">${pct(t.impressions / li.goalUnits, 1)}</div><div class="k">ส่งได้เทียบเป้า ${fmt(li.goalUnits)}</div></div>` : '';
     return `<div class="panel repcard">
       <div class="row" style="margin:0"><b class="grow">${esc(li.name)}</b><span class="mute">${esc(li.advertiser)} · ${esc(RDATA.start)} – ${esc(RDATA.end)}</span></div>
+      ${crStrip(li.id)}
       <div class="kpis">
         <div class="kpi"><div class="v">${fmt(t.impressions)}</div><div class="k">Impressions</div></div>
         <div class="kpi"><div class="v">${fmt(t.clicks)}</div><div class="k">Clicks</div></div>
@@ -483,6 +496,27 @@ function renderReport() {
     </div>`;
   }).join('');
 }
+
+function crStrip(id) {
+  const list = (RDATA.creatives || {})[id] || [];
+  if (!list.length) return '';
+  return `<div class="crstrip">${list.map((c) => `<div class="crmini ${c.active ? '' : 'inactive'}" data-cr="${esc(id)}|${esc(c.id)}" title="${esc(c.name)}">
+      <div class="thumb">${c.type === 'img' && c.url ? `<img src="${esc(c.url)}" loading="lazy" alt="">` : `<span class="mute">${c.type === 'html5' ? 'HTML5' : 'ไม่มีภาพ'}</span>`}</div>
+      <div class="cname">${esc(c.name)}</div>
+      <div><span class="tag">${c.w}×${c.h}</span>${c.active ? '' : ' <span class="tag">ปิดใช้งาน</span>'}</div></div>`).join('')}</div>`;
+}
+$('#rout').addEventListener('click', (e) => {
+  const m = e.target.closest('.crmini'); if (!m) return;
+  const [lid, cid] = m.dataset.cr.split('|');
+  const c = ((RDATA.creatives || {})[lid] || []).find((x) => x.id === cid); if (!c || !c.url) return;
+  const lb = document.createElement('div'); lb.className = 'lb';
+  const media = c.type === 'img' ? `<img src="${esc(c.url)}" width="${c.w}" height="${c.h}" alt="">`
+    : `<iframe src="${esc(c.url)}" width="${c.w}" height="${c.h}" scrolling="no"></iframe>`;
+  lb.innerHTML = `<figure>${media}<figcaption><span>${esc(c.name)}</span><span>${c.w}×${c.h}</span></figcaption></figure>`;
+  lb.onclick = (ev) => { if (!ev.target.closest('figure')) lb.remove(); };
+  document.addEventListener('keydown', function esc_(ev) { if (ev.key === 'Escape') { lb.remove(); document.removeEventListener('keydown', esc_); } });
+  document.body.appendChild(lb);
+});
 
 $('#rcsv').onclick = () => {
   if (!RDATA) return;
