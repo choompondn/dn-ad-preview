@@ -108,6 +108,14 @@
   .rgroup { font-size:12.5px; font-weight:700; color:var(--mute); margin:12px 2px 2px; text-transform:none; }
   .tag.st-READY { background:color-mix(in srgb, #f59e0b 18%, transparent); color:#b45309; }
   .tag.st-PAUSED, .tag.st-PAUSED_INVENTORY_RELEASED { background:var(--warn-bg); color:var(--warn-ink); }
+  .crminis { display:flex; gap:6px; align-items:center; flex:0 0 auto; }
+  .crdot { width:64px; height:40px; border-radius:6px; border:1px solid var(--line); overflow:hidden; display:grid; place-items:center; cursor:zoom-in;
+    background:repeating-conic-gradient(var(--surface-2) 0 25%, transparent 0 50%) 0 0/10px 10px; }
+  .crdot:hover { border-color:var(--acc); }
+  .crdot img { max-width:100%; max-height:100%; object-fit:contain; display:block; }
+  .crdot b { font-size:11px; color:var(--mute); } .crdot.inactive { opacity:.45; }
+  .crmore { font-size:12px; color:var(--mute); padding:0 2px; }
+  @media (max-width:700px) { .crminis { display:none; } }
   .crstrip { display:flex; gap:10px; overflow-x:auto; padding:4px 0 10px; }
   .crmini { flex:0 0 auto; width:170px; border:1px solid var(--line); border-radius:10px; padding:8px; cursor:zoom-in; background:var(--surface); }
   .crmini:hover { border-color:var(--acc); }
@@ -404,7 +412,7 @@ const pct = (x, d = 2) => (x * 100).toFixed(d) + '%';
 const iso = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const yesterday = () => { const d = new Date(); d.setDate(d.getDate() - 1); return iso(d); };
 const rsel = new Map(); // id → line item
-let RLIST = [], RDATA = null;
+let RLIST = [], RDATA = null, RCR = {};
 
 function rangeFor(v) {
   const n = new Date(), y = n.getFullYear(), m = n.getMonth();
@@ -426,7 +434,8 @@ $('#rsearch').onclick = async () => {
     const st = [...document.querySelectorAll('#rstatus input:checked')].map((c) => c.value);
     if (!st.length) { $('#rlist').innerHTML = '<div class="empty">เลือกสถานะอย่างน้อย 1 อย่าง</div>'; return; }
     const j = await api(`/api/lineitems?q=${encodeURIComponent($('#rq').value)}&from=${from || ''}&to=${to || ''}&status=${st.join(',')}`);
-    RLIST = j.items; renderRList();
+    RLIST = j.items; RCR = j.creatives || {}; renderRList();
+    if (j.creativesError) $('#rerr').textContent = 'ดึงภาพ creative ไม่สำเร็จ: ' + j.creativesError;
   } catch (e) { $('#rlist').innerHTML = ''; if (e.message !== 'unauthorized') $('#rerr').textContent = 'ค้นหาไม่สำเร็จ: ' + e.message; }
 };
 
@@ -435,13 +444,15 @@ function renderRList() {
   if (!RLIST.length) { $('#rlist').innerHTML = '<div class="empty">ไม่พบ line item</div>'; return; }
   const GROUP_TH = { completed: 'จบแล้ว', running: 'กำลังวิ่ง', paused: 'หยุดชั่วคราว', upcoming: 'ยังไม่เริ่ม' };
   let last = null;
-  $('#rlist').innerHTML = RLIST.map((li) => (li.group !== last ? `<div class="rgroup">${GROUP_TH[(last = li.group)] || ''} · ${RLIST.filter((x) => x.group === li.group).length}</div>` : '') + `<div class="rli ${rsel.has(li.id) ? 'sel' : ''}" data-id="${esc(li.id)}">
+  $('#rlist').innerHTML = RLIST.map((li) => (li.group && li.group !== last ? `<div class="rgroup">${GROUP_TH[(last = li.group)] || ''} · ${RLIST.filter((x) => x.group === li.group).length}</div>` : '') + `<div class="rli ${rsel.has(li.id) ? 'sel' : ''}" data-id="${esc(li.id)}">
       <input type="checkbox" ${rsel.has(li.id) ? 'checked' : ''} tabindex="-1">
       <div class="grow"><b title="${esc(li.name)}">${esc(li.name)}</b>
         <div class="mute">${esc(li.advertiser)} · ${esc(li.orderName)} · ${esc(li.start || '')} → ${esc(li.end || 'ไม่สิ้นสุด')}${li.goalUnits ? ' · เป้า ' + fmt(li.goalUnits) : ''}</div></div>
+      ${crMinis(li.id)}
       <span class="tag st-${esc(li.status)}">${esc(STATUS_TH[li.status] || li.status)}</span></div>`).join('');
 }
 $('#rlist').addEventListener('click', (e) => {
+  if (openCreative(e)) return; // กดที่ภาพ = ดูขนาดจริง ไม่ใช่เลือกแถว
   const row = e.target.closest('.rli'); if (!row) return;
   const li = RLIST.find((x) => x.id === row.dataset.id);
   if (rsel.has(li.id)) rsel.delete(li.id); else rsel.set(li.id, li);
@@ -482,7 +493,6 @@ function renderReport() {
     const goal = li.goalUnits && li.goalType === 'IMPRESSIONS' ? `<div class="kpi"><div class="v">${pct(t.impressions / li.goalUnits, 1)}</div><div class="k">ส่งได้เทียบเป้า ${fmt(li.goalUnits)}</div></div>` : '';
     return `<div class="panel repcard">
       <div class="row" style="margin:0"><b class="grow">${esc(li.name)}</b><span class="mute">${esc(li.advertiser)} · ${esc(RDATA.start)} – ${esc(RDATA.end)}</span></div>
-      ${crStrip(li.id)}
       <div class="kpis">
         <div class="kpi"><div class="v">${fmt(t.impressions)}</div><div class="k">Impressions</div></div>
         <div class="kpi"><div class="v">${fmt(t.clicks)}</div><div class="k">Clicks</div></div>
@@ -497,18 +507,18 @@ function renderReport() {
   }).join('');
 }
 
-function crStrip(id) {
-  const list = (RDATA.creatives || {})[id] || [];
-  if (!list.length) return '';
-  return `<div class="crstrip">${list.map((c) => `<div class="crmini ${c.active ? '' : 'inactive'}" data-cr="${esc(id)}|${esc(c.id)}" title="${esc(c.name)}">
-      <div class="thumb">${c.type === 'img' && c.url ? `<img src="${esc(c.url)}" loading="lazy" alt="">` : `<span class="mute">${c.type === 'html5' ? 'HTML5' : 'ไม่มีภาพ'}</span>`}</div>
-      <div class="cname">${esc(c.name)}</div>
-      <div><span class="tag">${c.w}×${c.h}</span>${c.active ? '' : ' <span class="tag">ปิดใช้งาน</span>'}</div></div>`).join('')}</div>`;
+function crMinis(id) {
+  const list = RCR[id] || [];
+  if (!list.length) return '<span class="mute" style="font-size:12px">ไม่มี creative</span>';
+  const shown = list.slice(0, 4);
+  return `<div class="crminis">${shown.map((c) => `<span class="crdot ${c.active ? '' : 'inactive'}" data-cr="${esc(id)}|${esc(c.id)}" title="${esc(c.name)} · ${c.w}×${c.h}${c.active ? '' : ' (ปิดใช้งาน)'}">${
+    c.type === 'img' && c.url ? `<img src="${esc(c.url)}" loading="lazy" alt="">` : `<b>${c.type === 'html5' ? 'H5' : '—'}</b>`}</span>`).join('')}${
+    list.length > shown.length ? `<span class="crmore">+${list.length - shown.length}</span>` : ''}</div>`;
 }
-$('#rout').addEventListener('click', (e) => {
-  const m = e.target.closest('.crmini'); if (!m) return;
+function openCreative(e) {
+  const m = e.target.closest('.crdot'); if (!m) return false;
   const [lid, cid] = m.dataset.cr.split('|');
-  const c = ((RDATA.creatives || {})[lid] || []).find((x) => x.id === cid); if (!c || !c.url) return;
+  const c = (RCR[lid] || []).find((x) => x.id === cid); if (!c || !c.url) return true;
   const lb = document.createElement('div'); lb.className = 'lb';
   const media = c.type === 'img' ? `<img src="${esc(c.url)}" width="${c.w}" height="${c.h}" alt="">`
     : `<iframe src="${esc(c.url)}" width="${c.w}" height="${c.h}" scrolling="no"></iframe>`;
@@ -516,7 +526,8 @@ $('#rout').addEventListener('click', (e) => {
   lb.onclick = (ev) => { if (!ev.target.closest('figure')) lb.remove(); };
   document.addEventListener('keydown', function esc_(ev) { if (ev.key === 'Escape') { lb.remove(); document.removeEventListener('keydown', esc_); } });
   document.body.appendChild(lb);
-});
+  return true;
+}
 
 $('#rcsv').onclick = () => {
   if (!RDATA) return;

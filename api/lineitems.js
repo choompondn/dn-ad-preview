@@ -1,6 +1,7 @@
 // Search line items for reports (any status, including completed), by name / advertiser / order and end-date range.
 const { requireAuth } = require('../lib/auth');
 const { query, byIds } = require('../lib/gam');
+const { creativesForLineItems } = require('../lib/creatives');
 
 const pql = (s) => String(s).replace(/['\\%_]/g, '').trim().slice(0, 80);
 const ymd = (dt) => (dt && dt.date ? `${dt.date.year}-${String(dt.date.month).padStart(2, '0')}-${String(dt.date.day).padStart(2, '0')}` : null);
@@ -80,7 +81,13 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'private, no-store');
   try {
     const { q = '', from = '', to = '', status = 'completed' } = req.query || {};
-    res.end(JSON.stringify({ items: await search({ q, from, to, groups: String(status).split(',') }) }));
+    const items = await search({ q, from, to, groups: String(status).split(',') });
+    let creatives = {}, creativesError = null;
+    if (items.length) {
+      try { creatives = await creativesForLineItems(items.map((i) => i.id), { h5Secret: process.env.MOCK_SECRET }); }
+      catch (e) { creativesError = String(e.message || e); } // ภาพเสริม: ดึงไม่ได้ก็ยังส่งผลค้นหา แต่บอกสาเหตุ
+    }
+    res.end(JSON.stringify({ items, creatives, creativesError }));
   } catch (e) {
     res.statusCode = 502;
     res.end(JSON.stringify({ error: String(e.message || e) }));

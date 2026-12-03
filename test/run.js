@@ -201,8 +201,8 @@ t('report: SOAP query order + CSV_DUMP parse + totals', () => {
   {
     const gam = require('../lib/gam');
     gam.query = async (svc, m, where) => {
-      assert.match(where, /lineItemId IN \(1,2\) AND status != 'DELETED'/);
-      return [{ lineItemId: '1', creativeId: '10', status: 'ACTIVE' }, { lineItemId: '1', creativeId: '11', status: 'INACTIVE' }, { lineItemId: '2', creativeId: '10', status: 'ACTIVE' }];
+      assert.match(where, /^WHERE lineItemId IN \(1,2\)/); assert.doesNotMatch(where, /DELETED/);
+      return [{ lineItemId: '1', creativeId: '10', status: 'ACTIVE' }, { lineItemId: '1', creativeId: '11', status: 'INACTIVE' }, { lineItemId: '2', creativeId: '10', status: 'ACTIVE' }, { lineItemId: '2', creativeId: '11', status: 'DELETED' }];
     };
     gam.byIds = async () => [
       { id: '10', name: 'Img', _type: 'ImageCreative', size: { width: '970', height: '250' }, primaryImageAsset: { assetUrl: 'https://i/10.jpg' } },
@@ -214,6 +214,7 @@ t('report: SOAP query order + CSV_DUMP parse + totals', () => {
     assert.deepStrictEqual(out['1'].map((c) => [c.id, c.type, c.active]), [['10', 'img', true], ['11', 'html5', false]]);
     assert.match(out['1'][1].url, /^\/h5\/11\/[\w-]{22}\/$/);
     assert.strictEqual(out['2'][0].url, 'https://i/10.jpg');
+    assert.strictEqual(out['2'].length, 1); // deleted association skipped
     n++; console.log('ok - creativesForLineItems');
   }
   console.log(`\n${n} tests passed`);
