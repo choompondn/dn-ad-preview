@@ -9,8 +9,9 @@ const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
 // กลุ่มสถานะในตัวกรอง → สถานะใน GAM (เรียงตามลำดับที่แสดง)
 const GROUPS = {
   completed: ['COMPLETED'],
-  running: ['DELIVERING', 'READY'],
+  running: ['DELIVERING'],
   paused: ['PAUSED', 'PAUSED_INVENTORY_RELEASED'],
+  upcoming: ['READY'],
 };
 const GROUP_ORDER = Object.keys(GROUPS);
 const groupOf = (status) => GROUP_ORDER.find((g) => GROUPS[g].includes(status)) || 'running';

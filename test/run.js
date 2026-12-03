@@ -192,7 +192,9 @@ t('report: SOAP query order + CSV_DUMP parse + totals', () => {
     seen.length = 0; await search({ q: '' });
     assert.match(seen[0], /status IN \('COMPLETED'\)/);
     seen.length = 0; await search({ q: '', groups: ['running', 'bogus'] });
-    assert.match(seen[0], /status IN \('DELIVERING','READY'\)/);
+    assert.match(seen[0], /status IN \('DELIVERING'\)/);
+    seen.length = 0; await search({ q: '', groups: ['upcoming'] });
+    assert.match(seen[0], /status IN \('READY'\)/);
     n++; console.log('ok - lineitems status filter + group order');
   }
   console.log(`\n${n} tests passed`);
